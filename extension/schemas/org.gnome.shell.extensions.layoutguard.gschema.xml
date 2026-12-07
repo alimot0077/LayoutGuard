@@ -1,0 +1,5 @@
+<schemalist>
+ <schema id="org.gnome.shell.extensions.layoutguard" path="/org/gnome/shell/extensions/layoutguard/">
+  <key name="guard-enabled" type="b"><default>false</default><summary>Enable experimental layout detection</summary></key>
+ </schema>
+</schemalist>
