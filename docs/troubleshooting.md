@@ -2,7 +2,7 @@
 
 **No tile after installation:** Save work and log out/back in once. GNOME 50 does not hot-discover this installation and its D-Bus ReloadExtension is deprecated. Do not enable unsafe Shell Eval or restart Shell on Wayland. Check `gnome-extensions info layoutguard@layoutguard.local`.
 
-**Tile works, no warning:** The guard starts disabled, requires complete words and a trailing space, and ignores non-US layouts and excluded contexts. Global physical-key delivery is unverified. Run count-only diagnostics and follow the feasibility gate; never assume Shell events cover clients. Unknown vocabulary can also suppress warnings.
+**Tile works, no warning:** The guard starts disabled, requires complete words and a trailing space, and ignores non-US layouts and excluded contexts. Capture now runs on the GNOME input-method path, so run the count-only diagnostics and confirm `clientKeyEvents` rises as you type in the target application; the fifth diagnostic field should read `input-method`. If a specific client never increments the counter, that client bypasses the text-input protocol and is out of coverage. Unknown vocabulary can also suppress warnings.
 
 **English/punctuation converts oddly:** This is a physical mapping, not translation. Distinguish Shift from Caps Lock with the checkbox. Punctuation keys overlap Persian letters, so choose the preservation option deliberately.
 
