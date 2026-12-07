@@ -31,7 +31,7 @@ The last command briefly plays a quiet test tone. A successful exit checks pipel
 
 ## Physical-input feasibility gate
 
-After login, run `sh scripts/diagnostics.sh`. Its tuple is (client key count, Shell key count, guard enabled, alert helper active). Note the baseline. Type a **public dummy phrase** physically in a blank browser text field, in a terminal **without executing it**, and in a text editor. Read counters after each. No text is recorded. Do not infer success from Shell overview typing, injected browser events, or counts already present before each test.
+After login, run `sh scripts/diagnostics.sh`. Its tuple is (client key count, Shell key count, guard enabled, alert helper active, capture source). The capture source should read `input-method`. Note the baseline. Type a **public dummy phrase** physically in a blank browser text field, in a terminal **without executing it**, and in a text editor. Read counters after each. No text is recorded. Do not infer success from Shell overview typing, injected browser events, or counts already present before each test.
 
 If client key count does not increase for an application, document that exact gap and reject global-coverage claims. The helper is an aggregate counter; unrelated physical keystrokes can also increase it, so isolate each test manually.
 
