@@ -14,7 +14,7 @@ const Indicator = GObject.registerClass(
   class LayoutGuardIndicator extends QuickSettings.SystemIndicator {},
 );
 const XML =
-  '<node><interface name="org.layoutguard.Diagnostics"><method name="Counts"><arg type="u" direction="out" name="clientKeyEvents"/><arg type="u" direction="out" name="shellKeyEvents"/><arg type="b" direction="out" name="guardEnabled"/><arg type="b" direction="out" name="alertActive"/></method></interface></node>';
+  '<node><interface name="org.layoutguard.Diagnostics"><method name="Counts"><arg type="u" direction="out" name="clientKeyEvents"/><arg type="u" direction="out" name="shellKeyEvents"/><arg type="b" direction="out" name="guardEnabled"/><arg type="b" direction="out" name="alertActive"/><arg type="s" direction="out" name="captureSource"/></method></interface></node>';
 
 export default class LayoutGuard extends Extension {
   enable() {
@@ -25,6 +25,7 @@ export default class LayoutGuard extends Extension {
     this._shellCount = 0;
     this._signals = [];
     this._converter = null;
+    this._imPatched = false;
     this._sources = Keyboard.getInputSourceManager();
     this._indicator = new Indicator();
     this._tile = new QuickSettings.QuickMenuToggle({
@@ -47,7 +48,7 @@ export default class LayoutGuard extends Extension {
     this._tile.menu.setHeader(
       "input-keyboard-symbolic",
       "LayoutGuard",
-      "پوشش سراسری کلیدها هنوز تأیید نشده است",
+      "نظارت از مسیر input method گنوم",
     );
     this._tile.menu.addMenuItem(toggle);
     this._tile.menu.addAction("تبدیل متن", () => {
@@ -69,20 +70,66 @@ export default class LayoutGuard extends Extension {
       this._reset();
       this._update();
     });
-    // Observe counts even with guard disabled; never buffer text in that mode.
-    listen(global.stage, "captured-event", (_stage, event) =>
-      this._event(event),
-    );
+    // Primary capture: observe characters on GNOME Shell's own input-method
+    // path. This is the same route GNOME uses to learn what you type into
+    // application text fields across Wayland clients, so it gives broad
+    // coverage without a raw device keylogger. Password/terminal purposes are
+    // never buffered (see _observe). Falls back silently if unavailable.
+    this._patchInputMethod();
+    // Secondary: shell-focus keys (overview search, etc.) never reach the IM
+    // path. Count them only; never run detection on them.
+    listen(global.stage, "captured-event", (_stage, event) => {
+      if (
+        event.type() === Clutter.EventType.KEY_PRESS &&
+        !Main.sessionMode.isLocked &&
+        global.stage.get_key_focus()
+      ) {
+        this._shellCount++;
+        this._reset();
+      }
+      return Clutter.EVENT_PROPAGATE;
+    });
     this._bus = Gio.DBusExportedObject.wrapJSObject(XML, {
       Counts: () => [
         this._clientCount,
         this._shellCount,
         this._settings.get_boolean("guard-enabled"),
         Boolean(this._audio.process),
+        this._imPatched ? "input-method" : "stage-only",
       ],
     });
     this._bus.export(Gio.DBus.session, "/org/layoutguard/Diagnostics");
     this._update();
+  }
+  _patchInputMethod() {
+    const im = Main.inputMethod;
+    if (!im || typeof im.vfunc_filter_key_event !== "function") return;
+    const proto = Object.getPrototypeOf(im);
+    // Guard against double-patching across quick disable/enable cycles.
+    if (proto.__layoutguardOriginalFilter) return;
+    const original = proto.vfunc_filter_key_event;
+    proto.__layoutguardOriginalFilter = original;
+    this._imProto = proto;
+    this._imOriginalFilter = original;
+    const extension = this;
+    proto.vfunc_filter_key_event = function (event) {
+      // Never let observation interfere with text input: always delegate to
+      // the real IM handler and return its verdict, even if we throw.
+      try {
+        if (extension._session) extension._observe(this, event);
+      } catch {}
+      return original.call(this, event);
+    };
+    this._imPatched = true;
+  }
+  _unpatchInputMethod() {
+    if (this._imProto && this._imOriginalFilter) {
+      this._imProto.vfunc_filter_key_event = this._imOriginalFilter;
+      delete this._imProto.__layoutguardOriginalFilter;
+    }
+    this._imProto = null;
+    this._imOriginalFilter = null;
+    this._imPatched = false;
   }
   _update() {
     const on =
@@ -90,20 +137,16 @@ export default class LayoutGuard extends Extension {
     this._tile.checked = on;
     this._tile.subtitle = on ? "آزمایشی · محافظ روشن" : "آزمایشی · محافظ خاموش";
   }
-  _event(event) {
+  // Called for every key the IM path sees. `im` is the ClutterInputMethod, so
+  // its content purpose is authoritative for password/PIN detection here.
+  _observe(im, event) {
     if (
       event.type() !== Clutter.EventType.KEY_PRESS ||
       Main.sessionMode.isLocked
     )
-      return Clutter.EVENT_PROPAGATE;
-    if (global.stage.get_key_focus()) {
-      this._shellCount++;
-      this._reset();
-      return Clutter.EVENT_PROPAGATE;
-    }
+      return;
     this._clientCount = Math.min(0xffffffff, this._clientCount + 1);
-    if (!this._settings.get_boolean("guard-enabled"))
-      return Clutter.EVENT_PROPAGATE;
+    if (!this._settings.get_boolean("guard-enabled")) return;
     const source = this._sources.currentSource;
     const window = global.display.focus_window;
     // Conservative exclusions: commands/editing contexts cannot be reliably
@@ -111,23 +154,23 @@ export default class LayoutGuard extends Extension {
     if (
       source?.type !== "xkb" ||
       source.id !== "us" ||
-      !window ||
       /terminal|console|ptyxis|tilix|alacritty|kitty|code|codium|jetbrains|emacs|vim/i.test(
-        window.get_wm_class() ?? "",
+        window?.get_wm_class() ?? "",
       )
     ) {
       this._reset();
-      return Clutter.EVENT_PROPAGATE;
+      return;
     }
-    // Known password/PIN purposes only. This is not a universal password
-    // detector: some clients never expose a purpose to GNOME Shell.
-    const purpose = Main.inputMethod?._purpose;
+    // Known password/PIN/terminal purposes only. Not a universal password
+    // detector: some clients never expose a purpose to GNOME Shell. The
+    // experimental guard must stay off during sensitive typing.
+    const purpose = im?._purpose;
     if (
       purpose === IBus.InputPurpose.PASSWORD ||
       purpose === IBus.InputPurpose.TERMINAL
     ) {
       this._reset();
-      return Clutter.EVENT_PROPAGATE;
+      return;
     }
     const modifiers = event.get_state();
     if (
@@ -137,7 +180,7 @@ export default class LayoutGuard extends Extension {
         Clutter.ModifierType.SUPER_MASK)
     ) {
       this._reset();
-      return Clutter.EVENT_PROPAGATE;
+      return;
     }
     const symbol = event.get_key_symbol();
     if (symbol === Clutter.KEY_BackSpace) {
@@ -164,7 +207,6 @@ export default class LayoutGuard extends Extension {
         this._session.key(char);
       } else if (code > 127) this._reset();
     }
-    return Clutter.EVENT_PROPAGATE;
   }
   _reset() {
     this._session?.reset();
@@ -191,6 +233,7 @@ export default class LayoutGuard extends Extension {
     }
   }
   disable() {
+    this._unpatchInputMethod();
     for (const [object, id] of this._signals ?? []) object.disconnect(id);
     this._signals = [];
     this._reset();
