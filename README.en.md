@@ -1,53 +1,101 @@
-# LayoutGuard
+# LayoutGuard — Fix Persian text typed with the wrong keyboard layout on Ubuntu
 
-An offline Persian keyboard layout converter for GNOME, with experimental wrong-layout detection and a native Quick Settings entry.
+**Meant to type Persian, but your keyboard was still set to English? LayoutGuard recovers the Persian text so you do not have to retype it.** It is a free, open-source, offline keyboard layout converter for Linux and GNOME. For example, it converts `sghl` to `سلام` using physical key positions.
 
-**Status: 0.1.0 preview — not validated for global input on a live GNOME session.** The converter and core tests have run; global keyboard coverage, live alert timing, Shell integration and session lifecycle tests remain pending. The guard is disabled by default. Do not treat this preview as a reliable global layout detector.
+The application interface and default README are in Persian. [فارسی](README.md) · [Installation](#install-on-ubuntu) · [Usage](#recover-your-persian-text) · [Experimental alert](#experimental-wrong-layout-warning)
 
-[فارسی — زبان پیش‌فرض](README.md) · [Installation](docs/installation.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Privacy](docs/security.md)
+## The problem it solves
 
-## Convert
+You finish typing a Persian message or email and notice the keyboard was on US English. Instead of deleting the text, paste it into LayoutGuard:
 
 ```text
-fh hsjthni hc rhfgdj
-↓
-با استفاده از قابلیت
+Typed with the wrong layout: fh hsjthni hc rhfgdj
+Recovered Persian:          با استفاده از قابلیت
 ```
 
-Open LayoutGuard from applications or click its Quick Settings tile. Paste multiple lines, choose **تبدیل به فارسی**, then **کپی متن**. Clear empties both buffers. Text never leaves the computer, unless you explicitly copy it and paste elsewhere.
+LayoutGuard remaps each character from the US keyboard to standard Persian XKB `ir(pes)`. It is intended for Persian/Farsi and English bilingual users on Ubuntu who need to fix text typed before switching keyboard language.
 
-The mapping follows the physical US → XKB `ir(pes)` keyboard, not translation. ASCII digits and whitespace remain intact. Shift and Caps Lock cannot be distinguished from pasted uppercase text: use the Caps Lock option when appropriate. Punctuation keys also produce Persian letters; use “preserve punctuation” when literal punctuation must stay unchanged, accepting that those keys will then not become Persian letters.
+## Current features
 
-## Install / remove
+- Manual US English → Persian keyboard layout conversion.
+- Multiline input and output, preserving whitespace, paragraph breaks and ASCII digits.
+- Native GTK4/libadwaita window with Convert, Copy and Clear; Persian interface by default.
+- A GNOME Quick Settings entry that opens the converter; packaged for GNOME Shell 50.
+- Offline processing without an AI model, cloud API, account or telemetry. Typed content is not written to application logs or files.
+- An independent two-second sound test button to check audio without relying on input detection.
 
-GNOME Shell 50, GJS, GTK4, libadwaita, GStreamer (audiotestsrc/autoaudiosink), GLib tools, Python 3 and GNOME Extensions CLI are required. No root access, input-device permissions or network access are used by the application.
+**Release status: 0.1 preview.** Core conversion/detection tests, the GTK4 self-test and a GLib timer test have run. Physical-key coverage across Wayland clients, live Quick Settings behavior and complete automatic audible alerts remain unverified. [Exact test status](docs/testing.md)
+
+## Recover your Persian text
+
+1. Open LayoutGuard from applications, or from Quick Settings once the extension is loaded.
+2. Paste the portion typed with the wrong keyboard layout.
+3. Click **تبدیل به فارسی** (Convert to Persian).
+4. Click **کپی متن** (Copy text), then paste the result into your original message or document.
+
+Conversion happens in LayoutGuard's own window. It does not select or rewrite text inside other applications.
+
+Uppercase pasted text cannot identify whether Shift or Caps Lock was used. Select the Caps Lock option when appropriate. Physical Shift mappings include Persian characters such as `آ` and `ژ`. Some English punctuation keys become Persian letters, such as `;` → `ک`. The preserve-punctuation option leaves those symbols unchanged instead of converting them into letters. ASCII digits remain unchanged in both modes.
+
+## Install on Ubuntu
+
+Requirements: **GNOME Shell 50** for the extension, GJS, GTK4, libadwaita, GStreamer with the required audio plugins, GLib tools, Python 3 for building/installing, and the `gnome-extensions` CLI. Node.js is needed only for development tests. The installer does not install missing system dependencies automatically.
 
 ```sh
+git clone https://github.com/alimot0077/LayoutGuard.git
+cd LayoutGuard
 sh scripts/install.sh
 ```
 
-Log out and back in when installing a new UUID. No automatic logout is performed. The converter is available immediately from applications. Open the tile's arrow menu to enable the experimental guard for non-sensitive test text.
+Alternatively, use **Code → Download ZIP**, extract the source and run `sh scripts/install.sh` from that directory.
+
+The converter is available from applications. **Log out and back in once** for GNOME to discover the new extension and its Quick Settings entry. Installation is per-user and does not require root or input-device access. Installed runtime files are copied outside the source checkout.
+
+[Installation and removal details](docs/installation.md) · [Troubleshooting](docs/troubleshooting.md)
+
+## Experimental wrong-layout warning
+
+LayoutGuard also includes an experimental guard intended to detect **Persian typed while the English keyboard layout is active** and play an audible warning. It uses complete words and a small original local vocabulary to distinguish candidate Persian from intentional English. Random letters are not sufficient evidence.
+
+**The guard is off by default.** Global client-key delivery through `global.stage::captured-event` has not been validated on the target Wayland session. Do not rely on this preview as a working system-wide keyboard language detector. Terminal and code-editor contexts are deliberately excluded. There is no automatic keyboard switching or in-place text correction.
+
+For non-sensitive testing after login, enable the guard in LayoutGuard's arrow menu and physically type `fh hsjthni hc rhfgdj ` with a trailing space and US English selected. The intended warning stops after a 3000 ms inactivity timeout, layout change, lock or disable. A real GLib timer test with mock audio checks inactivity behavior; full audible integration and actual client-key delivery still need testing. Use the converter's sound-test button to test audio separately.
+
+## Privacy
+
+Text is processed in memory. The guard buffer is limited to 256 characters and reset on inactivity and context changes. No input text is sent online or stored in application files/logs. Copy deliberately places output on the normal system clipboard, where clipboard managers may retain it.
+
+Password fields cannot be identified reliably across all applications. Keep the experimental guard off during sensitive typing. [Privacy and security limitations](docs/security.md)
+
+## FAQ
+
+**Is this an English-to-Persian translator?** No. It recovers Persian from keystrokes made with the wrong layout. It does not translate `hello` into `سلام` or transliterate Finglish such as `salam`.
+
+**Does it convert Persian to English too?** This version converts only US English-layout text to standard Persian.
+
+**Does it work offline?** Yes. Conversion and detection run locally; downloading the source requires an internet connection.
+
+**Does it support every Linux desktop?** The extension currently declares GNOME Shell 50 only. Other Shell versions and desktops are unverified.
+
+**Does it switch keyboard language automatically?** No. Conversion is manual; the experimental guard is intended only to warn.
+
+## Uninstall
+
+Run from the source directory:
 
 ```sh
 sh scripts/uninstall.sh
 ```
 
-## Detection boundaries
-
-The preview observes `global.stage::captured-event`; client delivery on the target Wayland session is **not yet proven**. No input interception fallback, evdev access, global accessibility monitor, root service or IBus replacement is installed. A small original vocabulary checks complete words conservatively; the confidence value is a heuristic score, not a calibrated probability. Unknown Persian words can be missed and false positives remain possible.
-
-Terminal and code-editor windows are excluded conservatively. Known password purposes are skipped where available, but complete password-field identification across clients is impossible here. Keep the guard off for sensitive typing. No typed content is written to logs or files. The converter clipboard is intentionally outside this promise: copying places output on the normal system clipboard, which clipboard managers may retain.
-
-An accepted warning starts one GStreamer stream in one short-lived GJS helper. Input inactivity schedules a 3000 ms timeout; actual delivery can be later under system load. Layout/focus change, lock, disable, navigation or deletion stops the warning and/or resets context. There is no per-key process, polling loop, Node runtime or Python daemon.
+This removes the installed extension, launcher and application settings. Downloaded source and separately saved ZIP copies remain.
 
 ## Development
 
 ```sh
 node --test tests/*.test.js
-gjs -m converter/main.js --self-test
 python3 scripts/build.py
 ```
 
-The ZIP is produced under `dist/`. See [development](docs/development.md), [contributing](CONTRIBUTING.md) and [third-party notices](THIRD_PARTY_NOTICES.md). License: GPL-3.0-or-later.
+The second command produces an installable GNOME Extension ZIP under `dist/`. See [architecture](docs/architecture.md), [development](docs/development.md), [contributing](CONTRIBUTING.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-Clone: `git clone https://github.com/alimot0077/LayoutGuard.git`, then `cd LayoutGuard` and `sh scripts/install.sh`. The converter defaults to Persian. Use its two-second sound test button to test audio independently.
+**License: GPL-3.0-or-later.**
