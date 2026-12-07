@@ -1,0 +1,34 @@
+# Generated/build/local files
+/dist/
+/work/
+/local/
+.env
+.env.*
+!.env.example
+*.log
+*.pid
+*.tmp
+*.bak
+*~
+__pycache__/
+*.py[cod]
+node_modules/
+coverage/
+schemas/gschemas.compiled
+**/gschemas.compiled
+.DS_Store
+.idea/
+.vscode/
+# Secrets and personal machine configuration
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.ssh/
+.netrc
+.git-credentials
+*.local
+*.local.json
+screenshots/
