@@ -1,0 +1,9 @@
+{
+  "uuid": "layoutguard@layoutguard.local",
+  "name": "LayoutGuard",
+  "description": "Offline Persian keyboard converter with experimental layout detection. Global input coverage must be verified on your session.",
+  "shell-version": ["50"],
+  "version": 1,
+  "version-name": "0.1.0-preview",
+  "settings-schema": "org.gnome.shell.extensions.layoutguard"
+}
